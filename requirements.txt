@@ -1,0 +1,7 @@
+qiskit>=2.0.0
+qiskit-aer>=0.15.0
+qiskit-ibm-runtime>=0.30.0
+networkx>=3.0
+simpy>=4.0.0
+numpy>=1.26.0
+matplotlib>=3.8.0
