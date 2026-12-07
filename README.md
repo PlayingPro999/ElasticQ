@@ -2,11 +2,13 @@
 
 [![Python 3.10+](https://shields.io)](https://python.org)
 [![Qiskit 2.x](https://shields.io)](https://ibm.com)
-[![License: MIT](https://shields.io)](https://opensource.org)
+
 
 **ElasticQ** is a discrete-event quantum cloud scheduler and spatial resource allocator calibrated against IBM's 127-qubit `FakeSherbrooke` hardware profile and Qiskit `AerSimulator` noise models. It replaces the rigid, fixed-buffer spatial isolation used in existing quantum hypervisors with **runtime-adaptive buffer sizing (0-hop to 2-hop)**, **bidirectional SLA admission control**, and **bounded-window backfilling**.
 
 ---
+
+**TL,DR** ElasticQ is a scheduler which helps to better utilise the space on quantum chips using various present day operating system principles and also taking references from the HyperQ paper(mentioned later). My qvm(quantum virtual machine) uses dynamic hop buffer walls which helps efficiently use space when the cloud traffic is very high(comes in bursts) . It also uses various scheduling algorithms (mentioned in detail below) which help reduce P95 wait times drastically(approx ~75%) , and my bidirectional SLA(service level agreement- basically if A is already using a part of the chip and B wants to use it to, I check both directions from A to B and from B to A if there is any violation which can reduce the accuracy of other tenant) and this logic effectively reduced fidelity to 0.0%. HRRN aging prevents a task from waiting too long and I use bounded lookahead to prevent scanning all jobs(which increases overhead by a lot). To understand the fine details read further.
 
 ## 1. Background: From Qubits to Multi-User Quantum Clouds
 
@@ -19,8 +21,8 @@ Unlike classical bits that hold deterministic `0` or `1` states, a **qubit** sto
 ### The Baseline: HyperQ (OSDI '25) and Its Bottlenecks
 To share superconducting QPUs safely across multiple cloud tenants, recent virtualization systems—most notably **[HyperQ: Quantum Virtual Machines for Multi-Tenant Cloud Quantum Computing (USENIX OSDI '25)](https://columbia.edu)**—slice the physical processor into isolated **Quantum Virtual Machines (`qVMs`)** surrounded by a **static 1-hop buffer ring** of unused physical qubits.
 
-While fixed 1-hop buffer walls suppress neighbor crosstalk, they introduce three major bottlenecks under dynamic cloud workloads:
-1. **Stranded Qubits During Traffic Bursts:** Locking a 1-qubit boundary around every active tenant leaves ~30–35% of the chip idle as dead buffer space even when jobs are backing up in the cloud queue, inflating **P95 tail latency**.
+While fixed 1-hop buffer walls reduce neighbor crosstalk, they introduce three major bottlenecks under changing cloud workloads:
+1. **Qubits get stranded During Traffic Bursts:** Locking a 1-qubit boundary around every active tenant(user) leaves ~30–35% of the chip idle as dead buffer space even when jobs are backing up in the cloud queue, increasing **P95 tail latency**.
 2. **Blindness to Circuit Sensitivity:** A shallow 4-qubit `QAOA` circuit ($\approx 0.5\%$ fidelity drop per active neighbor link) and a deep 12-qubit `GHZ` circuit ($\approx 4.3\%$ drop per link) have vastly different noise tolerances, yet static policies enforce the exact same isolation boundary for both.
 3. **Lack of Per-Job SLA Admission Control:** Placing circuits onto regions without checking local coupler error rates or neighbor interference causes frequent violations of user-specified **Service Level Agreements (`SLAs`)**—the minimum Hellinger fidelity required for a job's output to be valid.
 
@@ -32,17 +34,18 @@ ElasticQ models multi-tenant quantum scheduling as a **hardware-calibrated graph
 
 ### Step 1: Offline Hardware & Crosstalk Profiling
 1. **Calibration Graph Extraction:** Extracts per-qubit $T_1/T_2$ coherence times, readout error rates, and native `ECR` coupler error rates from IBM's `FakeSherbrooke` target.
-2. **Adjacency Set Precomputation ($O(1)$ Lookups):** Precomputes 1-hop (`hop1[v]`) and 2-hop (`hop2[v]`) neighborhood hash sets and sorts vertices by ascending mean coupler error (`sorted_nodes`), cutting runtime spatial collision checks from $O(V + E)$ graph traversals to $O(1)$ set operations.
+2. **Adjacency Set Precomputation ($O(1)$ Lookups):** Precomputes 1-hop (`hop1[v]`) and 2-hop (`hop2[v]`) neighborhood hash sets and sorts vertices by ascending mean coupler error (`sorted_nodes`), cutting runtime spatial collision checks from $O(V + E)$ graph traversals to $O(1)$ set operations. This saves a lot of time as we dont need to check everytime.
 3. **Empirical Sensitivity Profiling:** Compiles a mixed suite of 4Q–12Q circuits (`GHZ`, `QAOA`, `VQE`, `Quantum Volume`) at `optimization_level=3` and runs noisy `AerSimulator` simulations both in isolation and with injected boundary depolarizing channels to measure deterministic runtimes and per-link crosstalk sensitivity ($\Delta F_{\text{xtalk}}$).
 
 ### Step 2: Queue Prioritization & Bounded-Window Backfilling
-* **HRRN Aging:** Queued jobs are ordered using **Highest Response Ratio Next (HRRN)** priority, $\text{Priority}(j) = (W_j + D_j) / D_j$, preventing wider 10Q–12Q jobs from starving behind smaller 4Q arrivals.
+* **HRRN Aging:** Queued jobs are ordered using **Highest Response Ratio Next (HRRN)** priority, $\text{Priority}(j) = (W_j + D_j) / D_j$, preventing wider 10Q–12Q jobs from starving behind smaller 4Q arrivals. *This is similar to the system our present day operating systems use.*
 * **Bounded Lookahead (`Q[0..15]`):** Rather than scanning the entire backlog on every event ($O(N_{\text{queue}}^2)$ overhead) or suffering from Head-of-Line (HoL) blocking on fragmented heavy-hex lattices, the scheduler scans a bounded window of the top 16 prioritized jobs, allowing smaller jobs to backfill fragmented gaps around waiting wide circuits.
 
 ### Step 3: Regime-Aware Elastic Buffer Sizing
 Depending on real-time queue depth $|Q|$, ElasticQ dynamically adjusts spatial isolation:
 * **Calm Regime ($|Q| \le 2$):** Maximizes output accuracy by assigning **2-hop isolation walls** to fragile circuits ($\Delta F_{\text{xtalk}} > 2.5\%$) and **1-hop isolation walls** to standard circuits.
 * **Congested Regime ($|Q| > 2$):** Reclaims stranded buffer qubits by attempting **0-hop co-location** directly adjacent to active tenants across low-crosstalk couplers, falling back to **1-hop isolation** if accuracy constraints fail (with a $150\ \mu\text{s}$ starvation escape hatch).
+* In short, basically it just adjusts the amount of buffer qubits according to the density of incoming requests which makes this system regime-aware. This is different from HyperQ as in that, the buffer was fixed irrespective of the request density.
 
 ### Step 4: Best-First Subgraph Growth & Bidirectional SLA Admission Control
 1. **Best-First Subgraph Expansion:** `find_placement()` seeds from the lowest-error unblocked qubit and greedily expands along minimum-error edges (`sorted_neighbors`) while enforcing symmetric buffer isolation.
@@ -54,7 +57,7 @@ Depending on real-time queue depth $|Q|$, ElasticQ dynamically adjusts spatial i
 
  ---
 
-## 3. Experimental Benchmarks (127-Qubit IBM `FakeSherbrooke`)
+## 3. Experimental Benchmarks (127-Qubit IBM `FakeSherbrooke`)  Experimental results: 
 
 We evaluated **500-job Poisson arrival traces** across mixed 4Q–12Q workloads (`GHZ_4Q/8Q/12Q`, `QAOA_4Q/6Q/10Q`, `VQE_8Q`, `QV_6Q`) under arrival rates $\lambda \in \{0.5, 1.0, 1.5, 2.0\}\text{ jobs/}\mu\text{s}$, comparing four policies:
 1. **`fifo_isolated`**: Standard single-tenant sequential execution.
