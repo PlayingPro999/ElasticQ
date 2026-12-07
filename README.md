@@ -71,20 +71,20 @@ We evaluated **500-job Poisson arrival traces** across mixed 4Q–12Q workloads 
 
 | Arrival Rate ($\lambda$) | Scheduling Policy | P95 Wait Time ($\mu\text{s}$) | Active QPU Utilization | Mean Hellinger Fidelity | Fidelity SLA Violations |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **0.5 jobs/$\mu$s** | Single-Tenant FIFO | 9969.1 | 6.7% | 98.05% | 0.0% |
-| **0.5 jobs/$\mu$s** | HyperQ-Static (1-hop) | 102.5 | 68.5% | 90.70% | 14.8% |
-| **0.5 jobs/$\mu$s** | **ElasticQ-Full (Ours)** | **25.2** | **72.6%** | **94.84%** | **0.0%** |
-| **1.0 jobs/$\mu$s** | Single-Tenant FIFO | 10321.3 | 6.7% | 98.05% | 0.0% |
-| **1.0 jobs/$\mu$s** | HyperQ-Static (1-hop) | 533.3 | 72.6% | 88.70% | 14.8% |
-| **1.0 jobs/$\mu$s** | ElasticQ-Unidirectional | 410.7 | 81.6% | 93.60% | 0.2% |
-| **1.0 jobs/$\mu$s** | **ElasticQ-Full (Ours)** | **400.2** | **81.9%** | **93.62%** | **0.0%** |
-| **1.5 jobs/$\mu$s** | Single-Tenant FIFO | 10438.8 | 6.7% | 98.05% | 0.0% |
-| **1.5 jobs/$\mu$s** | HyperQ-Static (1-hop) | 742.9 | 67.2% | 90.74% | 10.8% |
-| **1.5 jobs/$\mu$s** | **ElasticQ-Full (Ours)** | **578.4** | **80.6%** | **93.89%** | **0.0%** |
-| **2.0 jobs/$\mu$s** | Single-Tenant FIFO | 10497.5 | 6.7% | 98.05% | 0.0% |
-| **2.0 jobs/$\mu$s** | HyperQ-Static (1-hop) | 831.6 | 66.1% | 92.05% | 10.0% |
-| **2.0 jobs/$\mu$s** | ElasticQ-Unidirectional | 655.1 | 79.8% | 93.63% | 0.2% |
-| **2.0 jobs/$\mu$s** | **ElasticQ-Full (Ours)** | **633.0** | **81.0%** | **93.49%** | **0.0%** |
+| **0.5 jobs/ $\mu$s** | Single-Tenant FIFO | 9969.1 | 6.7% | 98.05% | 0.0% |
+| **0.5 jobs/ $\mu$s** | HyperQ-Static (1-hop) | 102.5 | 68.5% | 90.70% | 14.8% |
+| **0.5 jobs/ $\mu$s** | **ElasticQ-Full (Ours)** | **25.2** | **72.6%** | **94.84%** | **0.0%** |
+| **1.0 jobs/ $\mu$s** | Single-Tenant FIFO | 10321.3 | 6.7% | 98.05% | 0.0% |
+| **1.0 jobs/ $\mu$s** | HyperQ-Static (1-hop) | 533.3 | 72.6% | 88.70% | 14.8% |
+| **1.0 jobs/ $\mu$s** | ElasticQ-Unidirectional | 410.7 | 81.6% | 93.60% | 0.2% |
+| **1.0 jobs/ $\mu$s** | **ElasticQ-Full (Ours)** | **400.2** | **81.9%** | **93.62%** | **0.0%** |
+| **1.5 jobs/ $\mu$s** | Single-Tenant FIFO | 10438.8 | 6.7% | 98.05% | 0.0% |
+| **1.5 jobs/ $\mu$s** | HyperQ-Static (1-hop) | 742.9 | 67.2% | 90.74% | 10.8% |
+| **1.5 jobs/ $\mu$s** | **ElasticQ-Full (Ours)** | **578.4** | **80.6%** | **93.89%** | **0.0%** |
+| **2.0 jobs/ $\mu$s** | Single-Tenant FIFO | 10497.5 | 6.7% | 98.05% | 0.0% |
+| **2.0 jobs/ $\mu$s** | HyperQ-Static (1-hop) | 831.6 | 66.1% | 92.05% | 10.0% |
+| **2.0 jobs/ $\mu$s** | ElasticQ-Unidirectional | 655.1 | 79.8% | 93.63% | 0.2% |
+| **2.0 jobs/ $\mu$s** | **ElasticQ-Full (Ours)** | **633.0** | **81.0%** | **93.49%** | **0.0%** |
 
 ### Key Engineering Takeaways
 * **Zero SLA Violations (`0.0%`):** Unlike static isolation (`10.0%–14.8%` violations) and unidirectional checks (`0.2%` residual neighbor violations), bidirectional admission control guarantees every admitted tenant meets its fidelity target across all traffic loads.
