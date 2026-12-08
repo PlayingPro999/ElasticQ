@@ -49,21 +49,21 @@ Depending on real-time queue depth $|Q|$, ElasticQ dynamically adjusts spatial i
 
 ### Step 4: Best-First Subgraph Growth & Bidirectional SLA Admission Control
 1. **Best-First Subgraph Expansion:** `find_placement()` seeds from the lowest-error unblocked qubit and greedily expands along minimum-error edges (`sorted_neighbors`) while enforcing symmetric buffer isolation.
-2. **Bidirectional QoS Check (`check_bidirectional_sla`):** Before committing a placement $R$, ElasticQ constructs the hypothetical occupied set $O_{\text{hyp}} = O \cup R$ and predicts Hellinger fidelity using regional error scaling and boundary crosstalk counts:
+2. **Bidirectional QoS Check (`check_bidirectional_sla`):** Before committing a placement `R`, ElasticQ constructs the hypothetical occupied set `O_hyp = O ∪ R` and predicts Hellinger fidelity using regional error scaling and boundary crosstalk counts:
 
-```math
-\(\hat{F}(j, R, O_{\text{hyp}}) = \text{clip}\left(1 - (1 - F_{\text{base}}(j))\frac{\bar{\epsilon}_{R}}{\bar{\epsilon}_{\text{chip}}} - \left(L_{1\text{-hop}}\Delta F_{\text{xtalk}}(j) + 0.10 \cdot L_{2\text{-hop}}\Delta F_{\text{xtalk}}(j)\right),\ 0.0,\ 1.0\right) \%\%\)MAGIT_PARSER_PROTECT%%```
+```text
+F_hat(j, R, O_hyp) = clip(1 - (1 - F_base(j)) * (err(R) / err_chip) - (L_1hop * dF_xtalk(j) + 0.10 * L_2hop * dF_xtalk(j)), 0.0, 1.0)
+```
 
    It then verifies **two-way SLA compliance**:
-   * **Forward Check:** $\hat{F}(j, R, O_{\text{hyp}}) \ge \text{SLA}_j$ for the incoming job $j$.
-   * **Reverse Neighbor Check:** Using an $O(1)$ reverse-ownership map (`qubit_owner`), every active neighbor tenant $t$ within 2 hops of $R$ is re-evaluated under $O_{\text{hyp}}$ to guarantee $\hat{F}(t, R_t, O_{\text{hyp}}) \ge \text{SLA}_t$.
+   * **Forward Check:** `F_hat(j, R, O_hyp) ≥ SLA(j)` for the incoming job `j`.
+   * **Reverse Neighbor Check:** Using an `O(1)` reverse-ownership map (`qubit_owner`), every active neighbor tenant `t` within 2 hops of `R` is re-evaluated under `O_hyp` to guarantee `F_hat(t, R_t, O_hyp) ≥ SLA(t)`.
 
+---
 
- ---
+## 3. Experimental Benchmarks (127-Qubit IBM `FakeSherbrooke`)
 
-## 3. Experimental Benchmarks (127-Qubit IBM `FakeSherbrooke`)  Experimental results: 
-
-We evaluated **500-job Poisson arrival traces** across mixed 4Q–12Q workloads (`GHZ_4Q/8Q/12Q`, `QAOA_4Q/6Q/10Q`, `VQE_8Q`, `QV_6Q`) under arrival rates $\lambda \in \{0.5, 1.0, 1.5, 2.0\}\text{ jobs/}\mu\text{s}$, comparing four policies:
+We evaluated **500-job Poisson arrival traces** across mixed 4Q–12Q workloads (`GHZ_4Q/8Q/12Q`, `QAOA_4Q/6Q/10Q`, `VQE_8Q`, `QV_6Q`) under arrival rates `λ ∈ {0.5, 1.0, 1.5, 2.0} jobs/µs`, comparing four policies:
 1. **`fifo_isolated`**: Standard single-tenant sequential execution.
 2. **`hyperq_static`**: Static 1-hop buffer wall isolation (OSDI '25 baseline).
 3. **`elasticq_unidir`** *(Ablation)*: Dynamic buffer sizing with one-way (incoming-only) SLA checks.
@@ -73,29 +73,30 @@ We evaluated **500-job Poisson arrival traces** across mixed 4Q–12Q workloads 
 
 ### Quantitative Results Summary
 
-| Arrival Rate ($\lambda$) | Scheduling Policy | P95 Wait Time ($\mu\text{s}$) | Active QPU Utilization | Mean Hellinger Fidelity | Fidelity SLA Violations |
+| Arrival Rate (λ) | Scheduling Policy | P95 Wait Time (µs) | Active QPU Utilization | Mean Hellinger Fidelity | Fidelity SLA Violations |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **0.5 jobs/ $\mu\text{s}$** | Single-Tenant FIFO | 9969.1 | 6.7% | 98.05% | 0.0% |
-| **0.5 jobs/ $\mu\text{s}$** | HyperQ-Static (1-hop) | 102.5 | 68.5% | 90.70% | 14.8% |
-| **0.5 jobs/ $\mu\text{s}$** | **ElasticQ-Full (Ours)** | **25.2** | **72.6%** | **94.84%** | **0.0%** |
-| **1.0 jobs/ $\mu\text{s}$** | Single-Tenant FIFO | 10321.3 | 6.7% | 98.05% | 0.0% |
-| **1.0 jobs/ $\mu\text{s}$** | HyperQ-Static (1-hop) | 533.3 | 72.6% | 88.70% | 14.8% |
-| **1.0 jobs/ $\mu\text{s}$** | ElasticQ-Unidirectional | 410.7 | 81.6% | 93.60% | 0.2% |
-| **1.0 jobs/ $\mu\text{s}$** | **ElasticQ-Full (Ours)** | **400.2** | **81.9%** | **93.62%** | **0.0%** |
-| **1.5 jobs/ $\mu\text{s}$** | Single-Tenant FIFO | 10438.8 | 6.7% | 98.05% | 0.0% |
-| **1.5 jobs/ $\mu\text{s}$** | HyperQ-Static (1-hop) | 742.9 | 67.2% | 90.74% | 10.8% |
-| **1.5 jobs/ $\mu\text{s}$** | **ElasticQ-Full (Ours)** | **578.4** | **80.6%** | **93.89%** | **0.0%** |
-| **2.0 jobs/ $\mu\text{s}$** | Single-Tenant FIFO | 10497.5 | 6.7% | 98.05% | 0.0% |
-| **2.0 jobs/ $\mu\text{s}$** | HyperQ-Static (1-hop) | 831.6 | 66.1% | 92.05% | 10.0% |
-| **2.0 jobs/ $\mu\text{s}$** | ElasticQ-Unidirectional | 655.1 | 79.8% | 93.63% | 0.2% |
-| **2.0 jobs/ $\mu\text{s}$** | **ElasticQ-Full (Ours)** | **633.0** | **81.0%** | **93.49%** | **0.0%** |
+| **0.5 jobs/µs** | Single-Tenant FIFO | 9969.1 | 6.7% | 98.05% | 0.0% |
+| **0.5 jobs/µs** | HyperQ-Static (1-hop) | 102.5 | 68.5% | 90.70% | 14.8% |
+| **0.5 jobs/µs** | **ElasticQ-Full (Ours)** | **25.2** | **72.6%** | **94.84%** | **0.0%** |
+| **1.0 jobs/µs** | Single-Tenant FIFO | 10321.3 | 6.7% | 98.05% | 0.0% |
+| **1.0 jobs/µs** | HyperQ-Static (1-hop) | 533.3 | 72.6% | 88.70% | 14.8% |
+| **1.0 jobs/µs** | ElasticQ-Unidirectional | 410.7 | 81.6% | 93.60% | 0.2% |
+| **1.0 jobs/µs** | **ElasticQ-Full (Ours)** | **400.2** | **81.9%** | **93.62%** | **0.0%** |
+| **1.5 jobs/µs** | Single-Tenant FIFO | 10438.8 | 6.7% | 98.05% | 0.0% |
+| **1.5 jobs/µs** | HyperQ-Static (1-hop) | 742.9 | 67.2% | 90.74% | 10.8% |
+| **1.5 jobs/µs** | **ElasticQ-Full (Ours)** | **578.4** | **80.6%** | **93.89%** | **0.0%** |
+| **2.0 jobs/µs** | Single-Tenant FIFO | 10497.5 | 6.7% | 98.05% | 0.0% |
+| **2.0 jobs/µs** | HyperQ-Static (1-hop) | 831.6 | 66.1% | 92.05% | 10.0% |
+| **2.0 jobs/µs** | ElasticQ-Unidirectional | 655.1 | 79.8% | 93.63% | 0.2% |
+| **2.0 jobs/µs** | **ElasticQ-Full (Ours)** | **633.0** | **81.0%** | **93.49%** | **0.0%** |
 
 ### Key Engineering Takeaways
 * **Zero SLA Violations (`0.0%`):** Unlike static isolation (`10.0%–14.8%` violations) and unidirectional checks (`0.2%` residual neighbor violations), bidirectional admission control guarantees every admitted tenant meets its fidelity target across all traffic loads.
-* **Higher Throughput & Lower Tail Latency:** At $\lambda = 2.0\text{ jobs/}\mu\text{s}$, ElasticQ-Full cuts **P95 tail wait time by 23.9%** ($831.6\ \mu\text{s} \rightarrow 633.0\ \mu\text{s}$) and increases **active qubit utilization by +14.9%** ($66.1\% \rightarrow 81.0\%$) while achieving higher mean fidelity ($93.49\%$ vs. $92.05\%$).
-* **Fairness vs. Latency Trade-Off (HRRN Ablation):** Disabling HRRN aging lowers P95 wait time slightly ($591.6\ \mu\text{s}$ vs. $633.0\ \mu\text{s}$) via greedy small-job backfilling, whereas enabling HRRN caps worst-case starvation for wider 10Q–12Q circuits.
+* **Higher Throughput & Lower Tail Latency:** At `λ = 2.0 jobs/µs`, ElasticQ-Full cuts **P95 tail wait time by 23.9%** (`831.6 µs → 633.0 µs`) and increases **active qubit utilization by +14.9%** (`66.1% → 81.0%`) while achieving higher mean fidelity (`93.49%` vs. `92.05%`).
+* **Fairness vs. Latency Trade-Off (HRRN Ablation):** Disabling HRRN aging lowers P95 wait time slightly (`591.6 µs` vs. `633.0 µs`) via greedy small-job backfilling, whereas enabling HRRN caps worst-case starvation for wider 10Q–12Q circuits.
 
 ---
+
 
 ## 4. Quickstart & Reproduction
 
