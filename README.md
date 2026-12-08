@@ -50,10 +50,14 @@ Depending on real-time queue depth $|Q|$, ElasticQ dynamically adjusts spatial i
 ### Step 4: Best-First Subgraph Growth & Bidirectional SLA Admission Control
 1. **Best-First Subgraph Expansion:** `find_placement()` seeds from the lowest-error unblocked qubit and greedily expands along minimum-error edges (`sorted_neighbors`) while enforcing symmetric buffer isolation.
 2. **Bidirectional QoS Check (`check_bidirectional_sla`):** Before committing a placement $R$, ElasticQ constructs the hypothetical occupied set $O_{\text{hyp}} = O \cup R$ and predicts Hellinger fidelity using regional error scaling and boundary crosstalk counts:
-   $$\hat{F}(j, R, O_{\text{hyp}}) = \text{clip}\!\left(1 - \left(1 - F_{\text{base}}(j)\right)\frac{\bar{\epsilon}_{R}}{\bar{\epsilon}_{\text{chip}}} - \left(L_{1\text{-hop}}\Delta F_{\text{xtalk}}(j) + 0.10\, L_{2\text{-hop}}\Delta F_{\text{xtalk}}(j)\right),\ 0.0,\ 1.0\right)$$
+
+```math
+\(\hat{F}(j, R, O_{\text{hyp}}) = \text{clip}\left(1 - (1 - F_{\text{base}}(j))\frac{\bar{\epsilon}_{R}}{\bar{\epsilon}_{\text{chip}}} - \left(L_{1\text{-hop}}\Delta F_{\text{xtalk}}(j) + 0.10 \cdot L_{2\text{-hop}}\Delta F_{\text{xtalk}}(j)\right),\ 0.0,\ 1.0\right) \%\%\)MAGIT_PARSER_PROTECT%%```
+
    It then verifies **two-way SLA compliance**:
    * **Forward Check:** $\hat{F}(j, R, O_{\text{hyp}}) \ge \text{SLA}_j$ for the incoming job $j$.
    * **Reverse Neighbor Check:** Using an $O(1)$ reverse-ownership map (`qubit_owner`), every active neighbor tenant $t$ within 2 hops of $R$ is re-evaluated under $O_{\text{hyp}}$ to guarantee $\hat{F}(t, R_t, O_{\text{hyp}}) \ge \text{SLA}_t$.
+
 
  ---
 
