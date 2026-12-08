@@ -19,7 +19,7 @@ Unlike classical bits that hold deterministic `0` or `1` states, a **qubit** sto
 * **Cross-Resonance Microwave Crosstalk:** Most near-term workloads (such as QAOA, VQE, and GHZ state preparation) require only 4 to 12 qubits. Running one circuit at a time leaves over 93% of a 127-qubit processor idle. However, co-locating independent users onto the same chip introduces **crosstalk**: microwave control pulses driving an `ECR` gate on Tenant A's coupler leak onto adjacent couplers, corrupting Tenant B's quantum state and lowering **Hellinger Fidelity** (output accuracy relative to an ideal noiseless execution).
 
 ### The Baseline: HyperQ (OSDI '25) and Its Bottlenecks
-To share superconducting QPUs safely across multiple cloud tenants, recent virtualization systems—most notably **[HyperQ: Quantum Virtual Machines for Multi-Tenant Cloud Quantum Computing (USENIX OSDI '25)]([https://columbia.edu](https://www.usenix.org/system/files/osdi25-tao.pdf))**—slice the physical processor into isolated **Quantum Virtual Machines (`qVMs`)** surrounded by a **static 1-hop buffer ring** of unused physical qubits.
+To share superconducting QPUs safely across multiple cloud tenants, recent virtualization systems—most notably **[HyperQ: Quantum Virtual Machines for Multi-Tenant Cloud Quantum Computing (USENIX OSDI '25)]([https://columbia.edu](https://www.usenix.org/system/files/osdi25-tao.pdf))**, slice the physical processor into isolated **Quantum Virtual Machines (`qVMs`)** surrounded by a **static 1-hop buffer ring** of unused physical qubits.
 
 While fixed 1-hop buffer walls reduce neighbor crosstalk, they introduce three major bottlenecks under changing cloud workloads:
 1. **Qubits get stranded During Traffic Bursts:** Locking a 1-qubit boundary around every active tenant(user) leaves ~30–35% of the chip idle as dead buffer space even when jobs are backing up in the cloud queue, increasing **P95 tail latency**.
@@ -50,7 +50,7 @@ Depending on real-time queue depth $|Q|$, ElasticQ dynamically adjusts spatial i
 ### Step 4: Best-First Subgraph Growth & Bidirectional SLA Admission Control
 1. **Best-First Subgraph Expansion:** `find_placement()` seeds from the lowest-error unblocked qubit and greedily expands along minimum-error edges (`sorted_neighbors`) while enforcing symmetric buffer isolation.
 2. **Bidirectional QoS Check (`check_bidirectional_sla`):** Before committing a placement $R$, ElasticQ constructs the hypothetical occupied set $O_{\text{hyp}} = O \cup R$ and predicts Hellinger fidelity using regional error scaling and boundary crosstalk counts:
-   $$\hat{F}(j, R, O_{\text{hyp}}) = \text{clip}\!\left(1 - (1 - F_{\text{base}}(j))\frac{\bar{\epsilon}_R}{\bar{\epsilon}_{\text{chip}}} - \left(L_{1\text{-hop}}\Delta F_{\text{xtalk}}(j) + 0.10\, L_{2\text{-hop}}\Delta F_{\text{xtalk}}(j)\right)\right)$$
+   $$\hat{F}(j, R, O_{\text{hyp}}) = \text{clip}\!\left(1 - \left(1 - F_{\text{base}}(j)\right)\frac{\bar{\epsilon}_{R}}{\bar{\epsilon}_{\text{chip}}} - \left(L_{1\text{-hop}}\Delta F_{\text{xtalk}}(j) + 0.10\, L_{2\text{-hop}}\Delta F_{\text{xtalk}}(j)\right),\ 0.0,\ 1.0\right)$$
    It then verifies **two-way SLA compliance**:
    * **Forward Check:** $\hat{F}(j, R, O_{\text{hyp}}) \ge \text{SLA}_j$ for the incoming job $j$.
    * **Reverse Neighbor Check:** Using an $O(1)$ reverse-ownership map (`qubit_owner`), every active neighbor tenant $t$ within 2 hops of $R$ is re-evaluated under $O_{\text{hyp}}$ to guarantee $\hat{F}(t, R_t, O_{\text{hyp}}) \ge \text{SLA}_t$.
